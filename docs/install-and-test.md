@@ -47,6 +47,7 @@ The analyzer release `analyzer-v1.2.0` is recorded in `ANALYZER_RELEASE`, so `in
 
 # 2. everything, including the Docker sandbox and the real analyzer (after `saferun init --all`); fails instead of skipping
 SAFERUN_REQUIRE_DOCKER=1 .venv/bin/python -m pytest -q -ra
+#    add SAFERUN_NETWORK_TESTS=1 to also run the one test that downloads from PyPI (`run --install-deps` with requests)
 
 # 3. website (optional)
 (cd web && npm ci --ignore-scripts && npm test && npm run build)

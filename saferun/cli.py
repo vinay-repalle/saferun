@@ -47,6 +47,7 @@ examples:
   saferun init                              first-run setup: install and verify what the checks need (--all for scripts/CI)
   saferun run script.py                     scan a script, then run it ONLY inside the sandbox (refused on FAIL)
   curl -fsSL URL | saferun run -            the same for a script read from standard input
+  saferun run --install-deps script.py      ONLINE: also install the packages it declares (wheels only, checked) for the sandbox
   saferun doctor                            diagnose the installation (PASS / WARNING / FAIL)
   saferun status                            show which components are installed and verified
   saferun osv-db update                     download the offline OSV vulnerability data used by the dependency scan
@@ -162,6 +163,13 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--project-dir", metavar="DIR", help="stage and scan this whole directory (it must contain the script) instead of only the script; not with -")
     r.add_argument("--timeout", type=_timeout, default=30.0, metavar="SECONDS", help="run time limit inside the sandbox (default: 30)")
     r.add_argument("--allow-warnings", action="store_true", help="run despite a WARNING that comes from a COMPLETE scan with no high/critical finding (never on FAIL, an incomplete check or a serious finding)")
+    r.add_argument("--install-deps", action="store_true",
+                   help="ONLINE: install the packages the script declares (its '# /// script' metadata, --with, --requirements) from PyPI with pip "
+                        "on this machine, wheels only (no package code runs here), check them (offline OSV data, look-alike names) and "
+                        "make them importable read-only in the sandbox; sends package names to PyPI, never code")
+    r.add_argument("--with", dest="with_reqs", action="append", default=[], metavar="REQ",
+                   help="with --install-deps: also install this package (name, optional [extras] and version conditions); repeatable")
+    r.add_argument("--requirements", metavar="FILE", help="with --install-deps: also install the packages listed in this file (one plain requirement per line)")
     dc = sub.add_parser("doctor", help="diagnose the installation (read-only): PASS / WARNING / FAIL per check", description=(
         "Checks Python, the operating system, Docker, the sandbox and analyzer images, cosign, the OSV data (age and integrity) and the data directory. "
         "Changes nothing. Exit 0 if nothing FAILED, 1 otherwise."), parents=[common])
@@ -638,7 +646,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return runcmd.run_script(args.script, rest, project_dir=args.project_dir, timeout_s=args.timeout, allow_warnings=args.allow_warnings,
                                      out=sys.stdout, err=sys.stderr, stdin=getattr(sys.stdin, "buffer", None),
-                                     render=lambda rep: (render_styled(rep, label, th) if th.on else render_text(rep, label)) + "\n")
+                                     install_deps=args.install_deps, with_reqs=args.with_reqs, requirements_file=args.requirements,
+                                     render=lambda rep: (render_styled(rep, label, th) if th.on else render_text(rep, label)) + "\n",
+                                     render_deps=lambda rep: (render_styled(rep, "<installed packages>", th) if th.on
+                                                              else render_text(rep, "<installed packages>")) + "\n")
         except KeyboardInterrupt:
             return _fail("interrupted", EXIT_INTERRUPTED)
     if args.command == "doctor":

@@ -110,3 +110,16 @@ def validate_project(project_dir, options: ValidationOptions | None = None, *, c
         return ValidationReport(verdict, reasons, complete, checks, workspace, accepted=accepted, accept_notes=accept_notes)
     finally:
         ws.cleanup()
+
+
+def validate_dependencies(project_dir, options: ValidationOptions | None = None, extra_checks: tuple[CheckResult, ...] = ()
+                          ) -> ValidationReport:
+    """Only the dependency-vulnerability check, for `saferun run --install-deps`: `project_dir` holds a generated requirements.txt of
+    the exact `name==version` pins pip installed. The other checks are left out (not reported as skipped: they have nothing to look at),
+    `extra_checks` (the requested-name check) are added, and the verdict is computed over these checks with the normal rules."""
+    opts = replace(options or ValidationOptions(), python_syntax=False, python_analysis=False, dependency_scan=True,
+                   secrets_check=False, hidden_characters=False, suspicious_files=False, accept=())
+    rep = validate_project(project_dir, opts)
+    checks = [c for c in rep.checks if c.name in (WORKSPACE_CHECK, osv.NAME)] + list(extra_checks)
+    verdict, reasons, complete = compute_verdict(checks)
+    return ValidationReport(verdict, reasons, complete, checks, rep.workspace)
