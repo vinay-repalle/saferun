@@ -5,12 +5,19 @@ The script never runs on the host. The scan is the normal `validate_project` (sy
 secret redaction). By default only the script itself is staged and scanned (a copy in a private temporary directory); `--project-dir`
 stages a whole directory that contains it. A passing scan is NOT a proof of safety: it only means the checks found nothing they know about.
 
+`saferun run -` reads the script from standard input (e.g. `curl -fsSL URL | saferun run -`): all of it is read first (at most
+MAX_SCRIPT_BYTES), written as `stdin.py` into the private temporary directory, and that one copy is scanned and run, so the bytes scanned
+are the bytes run. Refused (exit 64, nothing scanned or run): standard input is a terminal, missing or empty, larger than the limit, or
+`--project-dir` is given. Its size and SHA-256 are printed on stderr. The script's own standard input inside the sandbox is empty, as for
+every run. A download that broke off midway arrives as a shorter script: SafeRun cannot tell, it scans and runs what it received.
+
 Refusal (script not run): FAIL -> exit 1; WARNING -> exit 2. --allow-warnings only accepts a WARNING that comes from a COMPLETE scan whose
 findings are all below high severity; an incomplete, errored, timed-out, skipped or unavailable check, or any high/critical finding, is never overridden.
 Other exit codes: 0 the script ran and exited 0; 3 it ran and exited non-zero / timed out / was killed; 64 usage; 70 could not be scanned or sandboxed.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -26,6 +33,8 @@ from .sandbox.profiles import PYTHON
 
 EXIT_PASS, EXIT_FAIL, EXIT_WARNING, EXIT_SCRIPT_FAILED, EXIT_USAGE, EXIT_FATAL = 0, 1, 2, 3, 64, 70
 MAX_SCRIPT_BYTES = 5 * 1024 * 1024
+STDIN_ARG, STDIN_NAME, STDIN_LABEL = "-", "stdin.py", "<stdin>"
+_CHUNK = 64 * 1024
 
 
 _COMPLETED = frozenset({CheckStatus.PASSED, CheckStatus.FINDINGS, CheckStatus.NOT_APPLICABLE})
@@ -91,12 +100,64 @@ def stage(script: Path, project_dir: Path | None, tmp_root: Path) -> Staged:
     return Staged(root, script.name)
 
 
+def _is_terminal(stream) -> bool:
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def read_script(stream, limit: int = MAX_SCRIPT_BYTES) -> bytes:
+    """The whole script from a binary stream (standard input). Raises RunUsageError; never reads more than limit + 1 bytes."""
+    if stream is None:
+        raise RunUsageError("no standard input to read the script from")
+    if _is_terminal(stream):
+        raise RunUsageError("standard input is a terminal: pipe a script into it, e.g. curl -fsSL URL | saferun run -")
+    chunks, total = [], 0
+    while total <= limit:
+        try:
+            b = stream.read(min(_CHUNK, limit + 1 - total))
+        except OSError as e:
+            raise RunUsageError(f"could not read standard input: {e}") from None
+        if not b:
+            break
+        if not isinstance(b, bytes):
+            raise RunUsageError("standard input is not a byte stream")
+        chunks.append(b)
+        total += len(b)
+    if total > limit:
+        raise RunUsageError(f"the script on standard input is larger than {limit} bytes")
+    if total == 0:
+        raise RunUsageError("no script received on standard input (it was empty)")
+    return b"".join(chunks)
+
+
+def stage_bytes(data: bytes, tmp_root: Path) -> Staged:
+    """Write a script read from standard input into a fresh private project directory as stdin.py."""
+    root = tmp_root / "project"
+    root.mkdir(mode=0o755)
+    os.chmod(root, 0o755)                        # the sandbox user is "other": it must be able to read what it is given
+    dest = root / STDIN_NAME
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    os.chmod(dest, 0o644)
+    return Staged(root, STDIN_NAME)
+
+
 def run_script(script: str, script_args: list[str], *, project_dir: str | None = None, timeout_s: float = 30.0,
-               allow_warnings: bool = False, out, err, render=None, scan=validate_project, sandbox=run_sandboxed) -> int:
-    """Returns the process exit code. `scan` and `sandbox` are injectable for tests."""
+               allow_warnings: bool = False, out, err, render=None, scan=validate_project, sandbox=run_sandboxed, stdin=None) -> int:
+    """Returns the process exit code. `scan` and `sandbox` are injectable for tests. `stdin` (a binary stream) is read only for script "-"."""
     with tempfile.TemporaryDirectory(prefix="saferun-run-") as tmp:
         try:
-            staged = stage(Path(script), Path(project_dir) if project_dir else None, Path(tmp))
+            if script == STDIN_ARG:
+                if project_dir:
+                    raise RunUsageError("--project-dir cannot be used with - (a script read from standard input has no project directory)")
+                data = read_script(stdin)
+                staged = stage_bytes(data, Path(tmp))
+                err.write(f"saferun: read {len(data)} bytes from standard input (SHA-256 {hashlib.sha256(data).hexdigest()}).\n")
+            else:
+                staged = stage(Path(script), Path(project_dir) if project_dir else None, Path(tmp))
         except RunUsageError as e:
             err.write(f"saferun: {e}\n")
             return EXIT_USAGE

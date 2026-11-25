@@ -56,12 +56,13 @@ When the dependency check used OSV data that becomes stale within 5 days (day 25
 ```bash
 saferun scan ./my-project                 # human-readable report
 saferun scan ./my-project --format json   # the Phase 2 report schema (schema_version 1), nothing else on stdout
+saferun scan . --format sarif > saferun.sarif   # SARIF 2.1.0 for code scanning tools (see below)
 saferun scan ./my-project --osv-offline   # accepted for compatibility; scans are always offline
 saferun scan . --no-secrets-check --timeout 60
 saferun --help
 ```
 `saferun scan PATH` is a thin front end over `validate_project`: same sanitized copy, same sandbox, same checks and verdict
-rules; the CLI adds no validation logic, runs no project code and installs no dependencies. Options: `--format text|json`,
+rules; the CLI adds no validation logic, runs no project code and installs no dependencies. Options: `--format text|json|sarif`,
 `--timeout SECONDS` (per tool/sandbox run, default 120, max 3600), `--osv-offline` (no-op: always offline), `--no-python-syntax`, `--no-python-analysis`,
 `--no-dependency-scan`, `--no-secrets-check`, `--no-hidden-characters`, `--no-suspicious-files`, `--accept-file FILE` (the old `--no-javascript-check` is still accepted, hidden, and does nothing). A disabled check is reported as `skipped`, which makes the verdict at best WARNING.
 
@@ -104,6 +105,15 @@ saferun scan ./my-project --accept-file ~/saferun-accepts.toml
 - **After the `expires` date the entry stops applying**: the finding counts again and a note says it expired. A note also lists entries that matched nothing in this scan (they can be removed). Only dependency findings the scan actually reported can be accepted; if the report was capped (`further finding(s) not listed`) the hidden ones still count.
 - `saferun run` does not take an accept file.
 
+### SARIF output (`--format sarif`)
+`saferun scan PATH --format sarif` prints the same scan as SARIF 2.1.0 (the format code scanning tools such as GitHub code scanning read), on stdout only. The verdict and exit code are the same as with `--format json`; a scan that cannot produce a report (exit 70) writes no SARIF.
+- **Results:** one per finding, with rule id, message, file and line. File paths are relative to the scanned folder and URI-encoded, so scan the repository root if a tool should match them to your files. A finding without a file has no location, and file-level findings (dependencies, suspicious files, withheld files) have no line.
+- **Levels:** critical and high → `error`; medium → `warning`; low and info → `note`. GitHub's `security-severity` is 9.5 / 8.0 / 5.5 / 2.0 for critical / high / medium / low; info has none.
+- **Rules:** listed once each. The plain-English explanation is the help text, CWE ids become `external/cwe/cwe-N` tags, and dependency rules link to `https://osv.dev/vulnerability/<id>`. The link is only text; SafeRun opens nothing.
+- **Accepted risks** (`--accept-file`) are suppressed results (`kind: external`, the reason as justification).
+- **Checks that did not finish** (incomplete, error, timeout, unavailable, skipped) are tool notifications. The verdict, `complete`, the reasons and every check's status are in the run's `properties.saferun`.
+- **Limits:** a viewer that lists results only (GitHub's alert list does) shows an incomplete scan as if it were clean, so the exit code and the verdict are what count. Uploading the file to GitHub code scanning has not been tried yet. GitHub's documentation marks `partialFingerprints` and `region.startLine` as required; its `upload-sarif` action can add the fingerprints, and SafeRun leaves out the line when it does not know it.
+
 `python-syntax` answers one question: *can the scanner read this file?* It parses each file (`compile()`) and runs none of it; a file that fails to parse is reported because the other checks cannot analyse it. SafeRun is Python-only: JavaScript files are not checked, and npm lockfiles (`package.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`) are not scanned. The dependency check adds the plain note "JavaScript/npm dependencies are not supported and were not scanned." It does not change that check's status or the verdict, and a project with only those files shows the check as `not_applicable`, never as a pass.
 
 **Network.** Scans never use the network. Semgrep, OSV-Scanner and gitleaks run in the analyzer container (no network, read-only project, see PROJECT.md *Phase 5 security status*);
@@ -142,6 +152,8 @@ Scans a Python script (`.py`; symlinks refused), then runs it **only inside the 
 By default only the script is copied to a private temporary directory and scanned; `--project-dir` stages the whole directory (the script must be inside it). saferun options must precede `SCRIPT`; everything after it goes to the script.
 The command is `python -I /workspace/<script> ARGS…` as an argument list (no shell).
 
+**Script from standard input (`SCRIPT` = `-`).** `curl -fsSL URL | saferun run - [ARGS…]` instead of `curl … | python`. SafeRun reads the whole script first (at most 5 MB), writes it as `stdin.py` into the private temporary directory, and scans and runs that one copy, so the bytes scanned are the bytes run. Its size and SHA-256 are printed on stderr (compare them with a published checksum if there is one); the report is labelled `<stdin>` and findings name `stdin.py`. Refused with exit 64, nothing scanned or run: standard input is a terminal, missing or empty, larger than 5 MB, or `--project-dir` is given. Use `curl -f`, so an HTTP error sends nothing (refused as empty) instead of an error page. If a download breaks off midway, SafeRun receives a shorter script and cannot tell; it scans and runs what it received. As in every run, the script's own standard input inside the sandbox is empty.
+
 | Scan result | `run` |
 |---|---|
 | PASS | runs the script |
@@ -154,7 +166,7 @@ The command is `python -I /workspace/<script> ARGS…` as an argument list (no s
 | 0 | the script ran and exited 0 |
 | 1 / 2 | refused: FAIL / WARNING (the script did not run) |
 | 3 | the script ran but exited non-zero, timed out (`--timeout`, default 30 s, max 3600) or was killed for memory |
-| 64 | usage (missing file, not `.py`, symlink, script outside `--project-dir`) |
+| 64 | usage (missing file, not `.py`, symlink, script outside `--project-dir`; with `-`: standard input a terminal, missing, empty or over 5 MB, or `--project-dir` given) |
 | 70 | no verdict or the sandbox could not start; the script did not run |
 | 130 | interrupted |
 

@@ -43,8 +43,10 @@ EPILOG = """\
 examples:
   saferun scan ./my-project                 human-readable report
   saferun scan ./my-project --format json   machine-readable report (schema_version 1)
+  saferun scan . --format sarif > saferun.sarif   SARIF 2.1.0 report for code scanning tools
   saferun init                              first-run setup: install and verify what the checks need (--all for scripts/CI)
   saferun run script.py                     scan a script, then run it ONLY inside the sandbox (refused on FAIL)
+  curl -fsSL URL | saferun run -            the same for a script read from standard input
   saferun doctor                            diagnose the installation (PASS / WARNING / FAIL)
   saferun status                            show which components are installed and verified
   saferun osv-db update                     download the offline OSV vulnerability data used by the dependency scan
@@ -89,7 +91,8 @@ def build_parser() -> argparse.ArgumentParser:
         "Validate a local project directory with the SafeRun engine and print the verdict."),
         epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, parents=[common])
     v.add_argument("path", help="project directory to validate")
-    v.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")
+    v.add_argument("--format", choices=("text", "json", "sarif"), default="text",
+                   help="output format (default: text); sarif = SARIF 2.1.0 for code scanning tools (same verdict and exit code)")
     v.add_argument("--timeout", type=_timeout, default=120.0, metavar="SECONDS",
                    help="time limit per external tool / sandbox run (default: 120)")
     v.add_argument("--osv-offline", action="store_true",
@@ -154,9 +157,9 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="scan a Python script and, if the scan allows it, run it inside the sandbox", description=(
         "Scans the script, refuses to run it on FAIL (or on WARNING unless --allow-warnings), otherwise runs it ONLY inside the hardened Docker sandbox "
         "(no network, read-only filesystem, non-root, resource limits). It never runs on the host. A passing scan is not proof of safety."), parents=[common])
-    r.add_argument("script", help="Python script (.py) to scan and run")
+    r.add_argument("script", help="Python script (.py) to scan and run, or - to read the script from standard input (up to 5 MB)")
     r.add_argument("script_args", nargs=argparse.REMAINDER, help="arguments for the script; saferun options must come BEFORE the script name")
-    r.add_argument("--project-dir", metavar="DIR", help="stage and scan this whole directory (it must contain the script) instead of only the script")
+    r.add_argument("--project-dir", metavar="DIR", help="stage and scan this whole directory (it must contain the script) instead of only the script; not with -")
     r.add_argument("--timeout", type=_timeout, default=30.0, metavar="SECONDS", help="run time limit inside the sandbox (default: 30)")
     r.add_argument("--allow-warnings", action="store_true", help="run despite a WARNING that comes from a COMPLETE scan with no high/critical finding (never on FAIL, an incomplete check or a serious finding)")
     dc = sub.add_parser("doctor", help="diagnose the installation (read-only): PASS / WARNING / FAIL per check", description=(
@@ -631,10 +634,11 @@ def main(argv: list[str] | None = None) -> int:
         from . import runcmd
         rest = args.script_args[1:] if args.script_args[:1] == ["--"] else args.script_args
         th = ui.theme_for(sys.stdout, args.color)
+        label = runcmd.STDIN_LABEL if args.script == runcmd.STDIN_ARG else args.script
         try:
             return runcmd.run_script(args.script, rest, project_dir=args.project_dir, timeout_s=args.timeout, allow_warnings=args.allow_warnings,
-                                     out=sys.stdout, err=sys.stderr,
-                                     render=lambda rep: (render_styled(rep, args.script, th) if th.on else render_text(rep, args.script)) + "\n")
+                                     out=sys.stdout, err=sys.stderr, stdin=getattr(sys.stdin, "buffer", None),
+                                     render=lambda rep: (render_styled(rep, label, th) if th.on else render_text(rep, label)) + "\n")
         except KeyboardInterrupt:
             return _fail("interrupted", EXIT_INTERRUPTED)
     if args.command == "doctor":
@@ -685,6 +689,9 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(f"internal error (no verdict): {type(e).__name__}: {e}", EXIT_FATAL)
     if args.format == "json":
         sys.stdout.write(json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
+    elif args.format == "sarif":
+        from .sarif import render_sarif
+        sys.stdout.write(render_sarif(report))
     else:
         th = ui.theme_for(sys.stdout, args.color)
         sys.stdout.write(render_styled(report, args.path, th, time.monotonic() - t0) if th.on else render_text(report, args.path))

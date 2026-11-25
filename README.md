@@ -62,7 +62,9 @@ What `saferun init` does, in order, and what it never does:
 ```bash
 saferun scan ./my-project                 # human-readable report; nothing is executed
 saferun scan ./my-project --format json   # machine-readable report (schema_version 1)
+saferun scan . --format sarif > saferun.sarif   # SARIF 2.1.0 for code scanning tools (same verdict and exit code; see docs/cli.md)
 saferun run my_script.py -- arg1 arg2     # scan first, then run inside the sandbox only if allowed
+curl -fsSL URL | saferun run -            # the same for a script read from standard input, instead of `curl ... | python`
 saferun scan ./my-project --accept-file ~/accepts.toml   # dependency findings you have reviewed and accepted until a date (reason required; see docs/cli.md)
 saferun check-names --project ./my-project   # separate, offline: dependency names that look like typos of popular PyPI packages
 ```
@@ -71,6 +73,7 @@ Exit codes of `scan`: **0** PASS · **1** FAIL · **2** WARNING (including any i
 ### `saferun run`: what it does and what it guarantees
 `saferun run SCRIPT [-- ARGS...]` scans the Python script with the normal checks and then runs it **only inside the same hardened Docker sandbox** used for checks: pinned `python:3.12-slim` image, **no network**, read-only root and project, non-root user, no capabilities, memory/CPU/pids/time limits, output cap, secrets redacted from output. It never runs anything on the host.
 - Only the script itself is copied and scanned (`--project-dir DIR` scans and mounts a whole directory that contains it). Options go **before** the script name (`--timeout SECONDS`, default 30).
+- `saferun run -` reads the script from standard input (at most 5 MB), prints its size and SHA-256, and scans and runs exactly those bytes. An empty input, a terminal or `--project-dir` is refused (exit 64).
 - **PASS** → it runs. **FAIL** → refused (exit 1). **WARNING** → refused (exit 2) by default. `--allow-warnings` accepts a WARNING only from a **complete** scan with no high/critical finding; an incomplete, errored, timed-out, skipped or unavailable check is never overridden, and neither is a FAIL.
 - If the scan cannot be carried out (analyzer or Docker unusable, internal error) the script is **not** run (exit 70).
 - A PASS means the checks found nothing they know about; it is **not** proof that the script is safe. The sandbox limits the impact of the code, it does not make it harmless. Scripts that need the network or third-party packages will fail inside it.
