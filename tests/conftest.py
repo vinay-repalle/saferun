@@ -13,6 +13,7 @@ from saferun.sandbox import docker as dk
 POSIX_ONLY_MODULES = frozenset({
     "test_workspace", "test_races", "test_hardlinks", "test_analyzer_lock", "test_osv_db_integrity", "test_sensitive", "test_adversarial",
     "test_cleanup", "test_cleanup_hardening", "test_node_profile", "test_analyzer_isolation", "test_sandbox", "test_upgrade_cleanup",
+    "test_e2e_clean_machine",   # the clean-machine script is Linux-only
 })
 
 REQUIRE_DOCKER = os.environ.get("SAFERUN_REQUIRE_DOCKER", "").lower() in ("1", "true", "yes")
