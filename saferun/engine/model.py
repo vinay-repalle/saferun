@@ -61,11 +61,12 @@ class Verdict(str, Enum):
     FAIL = "FAIL"
 
 
-_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f‪-‮⁦-⁩]")
+# C0/C1 controls, bidi controls (Trojan Source), zero-width characters, U+FEFF and tag characters: none of them may reach a report
+_CTRL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\u200b-\u200d\u2060\ufeff\U000e0000-\U000e007f]")
 
 
 def clean_text(value, limit: int = MAX_TEXT) -> str:
-    """Tool output and project content are untrusted: drop control/escape/bidi characters, bound length."""
+    """Tool output and project content are untrusted: drop control/escape/bidi/zero-width/tag characters, bound length."""
     s = _CTRL.sub("?", str(value)).replace("\r", " ")
     return s if len(s) <= limit else s[: limit - 1] + "…"
 

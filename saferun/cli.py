@@ -103,6 +103,10 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--no-dependency-scan", action="store_true", help="skip the OSV dependency scan (no network use)")
     v.add_argument("--no-javascript-check", action="store_true", help=argparse.SUPPRESS)   # hidden no-op: the JavaScript check was removed; accepted so existing scripts keep working
     v.add_argument("--no-secrets-check", action="store_true", help="skip the gitleaks scan for hardcoded secrets (a skipped check keeps the verdict at WARNING at best)")
+    v.add_argument("--no-hidden-characters", action="store_true",
+                   help="skip the check for hidden bidirectional, zero-width and tag characters and look-alike Python names (verdict at best WARNING)")
+    v.add_argument("--no-suspicious-files", action="store_true",
+                   help="skip the check for executables, native libraries, archives, .pyc files without source and auto-run files (verdict at best WARNING)")
     w = sub.add_parser("verify-images", help="check that local Docker images match the pinned digests", description=(
         "Check that the container images SafeRun runs are present locally with the digests pinned in the code. "
         "Read-only: nothing is pulled or changed. Exit 0 when every image is verified, 1 when one is missing or "
@@ -309,6 +313,10 @@ def _next_steps(report: ValidationReport) -> list[str]:
         steps.append("Remove the hardcoded secrets, rotate any that were real (they may already be exposed), and read them from the environment instead.")
     if "workspace" in cats:
         steps.append("Remove or rotate the credential-like files that were found.")
+    if "hidden-character" in cats:
+        steps.append("Open the flagged lines in an editor that shows hidden characters, remove the ones you did not add, and rewrite look-alike names in plain letters.")
+    if "suspicious-file" in cats:
+        steps.append("Check where the flagged files came from, and remove programs, archives and compiled files the project does not need.")
     if _gaps(report):
         steps.append("Some checks did not fully run: `saferun status` shows what is missing and the exact fix.")
     return steps
@@ -663,10 +671,11 @@ def main(argv: list[str] | None = None) -> int:
         accept=entries,
         python_analysis=not args.no_python_analysis, python_syntax=not args.no_python_syntax,
         dependency_scan=not args.no_dependency_scan, secrets_check=not args.no_secrets_check,
+        hidden_characters=not args.no_hidden_characters, suspicious_files=not args.no_suspicious_files,
         tool_timeout_s=args.timeout, osv_offline=True)   # always offline; --osv-offline is a no-op
     t0 = time.monotonic()
     try:
-        with ui.Spinner(sys.stderr, "Scanning: syntax, static analysis, secrets, dependencies (each in a locked-down container)", ui.theme_for(sys.stderr, args.color)):
+        with ui.Spinner(sys.stderr, "Scanning: syntax, static analysis, secrets, dependencies, hidden characters, suspicious files (each in a locked-down container)", ui.theme_for(sys.stderr, args.color)):
             report = validate_project(project, options)
     except KeyboardInterrupt:
         return _fail("interrupted", EXIT_INTERRUPTED)

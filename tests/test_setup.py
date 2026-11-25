@@ -101,8 +101,8 @@ def world(monkeypatch):
 # ============================================================ the component list is derived from the code
 def test_components_cover_every_pinned_image_the_analyzer_the_database_and_every_check():
     assert {i.name for i in im.PINNED_IMAGES} <= set(su.KEYS) and {"analyzer", "osv-db"} <= set(su.KEYS)
-    from saferun.engine import osv, pysyntax, secretscan, semgrep
-    assert set(su.CHECK_NEEDS) == {pysyntax.NAME, semgrep.NAME, osv.NAME, secretscan.NAME}
+    from saferun.engine import hiddenchars, osv, pysyntax, secretscan, semgrep, suspfiles
+    assert set(su.CHECK_NEEDS) == {pysyntax.NAME, semgrep.NAME, osv.NAME, secretscan.NAME, hiddenchars.NAME, suspfiles.NAME}
     for needs in su.CHECK_NEEDS.values():
         assert set(needs) <= set(su.KEYS)
     assert all(c.purpose and c.size and c.checks for c in su.COMPONENTS)

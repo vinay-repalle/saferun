@@ -66,12 +66,18 @@ OSV_JSON = json.dumps({"results": [{
 
 
 def smart_sandbox():
-    """Fake sandbox: answers the Python syntax driver by listing .py files (all valid)."""
+    """Fake sandbox: answers the Python syntax driver by listing .py files (all valid), and the hidden-characters and
+    suspicious-files drivers with a clean result for every file they would walk."""
     import json as _json
+    from saferun.engine import filecheck, hiddenchars, suspfiles
 
     def fake(project, command, limits=None, image=None, **_):
         from types import SimpleNamespace
         proj = Path(project)
+        if command[-1] in (hiddenchars.DRIVER, suspfiles.DRIVER):
+            n = len(filecheck.targets([p.relative_to(proj).as_posix() for p in proj.rglob("*") if p.is_file()]))
+            done = {"done": True, "count": n, "truncated": False, "text": n, "binary": 0}
+            return SimpleNamespace(exit_code=0, stdout=_json.dumps(done) + "\n", stderr="", timed_out=False, oom_killed=False, output_truncated=False)
         files = sorted(p.relative_to(proj).as_posix() for p in proj.rglob("*") if p.suffix in (".py", ".pyi") and p.is_file())
         lines = [_json.dumps({"file": f, "ok": True}) for f in files] + [_json.dumps({"done": True, "count": len(files), "truncated": False})]
         return SimpleNamespace(exit_code=0, stdout="\n".join(lines) + "\n", stderr="", timed_out=False, oom_killed=False, output_truncated=False)
