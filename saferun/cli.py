@@ -1,4 +1,4 @@
-"""SafeRun command line: `saferun scan PATH`. A thin front end over `saferun.engine.validate_project`.
+"""SafeRun command line: `saferun scan [PATH]`. A thin front end over `saferun.engine.validate_project`.
 
 Exit codes (deterministic, documented in docs/cli.md):
   0   PASS      all applicable checks completed with no findings above informational
@@ -42,6 +42,7 @@ MAX_TIMEOUT_S = 3600.0
 EPILOG = """\
 examples:
   saferun scan ./my-project                 human-readable report
+  saferun scan                              the same for the current folder (like saferun scan .)
   saferun scan ./my-project --format json   machine-readable report (schema_version 1)
   saferun scan . --format sarif > saferun.sarif   SARIF 2.1.0 report for code scanning tools
   saferun init                              first-run setup: install and verify what the checks need (--all for scripts/CI)
@@ -88,10 +89,11 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--color", choices=("auto", "always", "never"), default="auto",
                         help="coloured output and progress animation: auto = only on a terminal (honours NO_COLOR), always, never")
-    v = sub.add_parser("scan", help="validate a local project directory", description=(
-        "Validate a local project directory with the SafeRun engine and print the verdict."),
+    v = sub.add_parser("scan", help="validate a local project directory (default: the current folder)", description=(
+        "Validate a local project directory with the SafeRun engine and print the verdict. "
+        "Without PATH the current folder is scanned."),
         epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, parents=[common])
-    v.add_argument("path", help="project directory to validate")
+    v.add_argument("path", nargs="?", default=None, help="project directory to validate (default: the current folder)")
     v.add_argument("--format", choices=("text", "json", "sarif"), default="text",
                    help="output format (default: text); sarif = SARIF 2.1.0 for code scanning tools (same verdict and exit code)")
     v.add_argument("--timeout", type=_timeout, default=120.0, metavar="SECONDS",
@@ -668,6 +670,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "scan":
         parser.print_help(sys.stderr)
         return EXIT_USAGE
+    if args.path is None:   # no folder given: scan the current folder, and say which one (stderr; stdout formats unchanged)
+        try:
+            args.path = str(Path.cwd())
+        except OSError as e:
+            return _fail(f"cannot read the current folder: {e}", EXIT_USAGE)
+        print(f"note: no folder given; scanning the current folder: {_s(args.path)}", file=sys.stderr)
     project = Path(args.path)
     if not project.exists():
         return _fail(f"path does not exist: {args.path}", EXIT_USAGE)

@@ -362,7 +362,7 @@ def test_starter_runs_the_script_with_its_arguments_and_deps_after_the_stdlib(tm
     (pkg / "json" / "__init__.py").write_text("raise SystemExit('stdlib shadowed')\n")
     (pkg / "demo.py").write_text("VALUE = 42\n")
     script = tmp_path / "s.py"
-    script.write_text("import json, sys, demo\nprint(__name__, demo.VALUE, sys.argv, json.__file__.endswith('json/__init__.py') and 'deps' not in json.__file__)\n")
+    script.write_text("import json, os, sys, demo\nprint(__name__, demo.VALUE, sys.argv, json.__file__.replace(os.sep, '/').endswith('json/__init__.py') and 'deps' not in json.__file__)\n")
     starter = deps.STARTER.replace('"/deps"', repr(str(pkg)))
     r = subprocess.run([sys.executable, "-I", "-c", starter, str(script), "a b", "--x"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr

@@ -55,13 +55,14 @@ When the dependency check used OSV data that becomes stale within 5 days (day 25
 **`scan` executes nothing; `run` scans, then executes in the sandbox.** `saferun scan` reads the files and reports; no project code is run. `saferun run` (below) first performs the same scan on a script and executes it, inside the sandbox only, when the verdict allows it.
 ```bash
 saferun scan ./my-project                 # human-readable report
+saferun scan                              # the current folder (like `saferun scan .`); stderr names the full path
 saferun scan ./my-project --format json   # the Phase 2 report schema (schema_version 1), nothing else on stdout
 saferun scan . --format sarif > saferun.sarif   # SARIF 2.1.0 for code scanning tools (see below)
 saferun scan ./my-project --osv-offline   # accepted for compatibility; scans are always offline
 saferun scan . --no-secrets-check --timeout 60
 saferun --help
 ```
-`saferun scan PATH` is a thin front end over `validate_project`: same sanitized copy, same sandbox, same checks and verdict
+`saferun scan [PATH]` is a thin front end over `validate_project` (without `PATH` it scans the current folder, prints `note: no folder given; scanning the current folder: <full path>` on stderr and shows that path in the text report; JSON and SARIF output are unchanged; a current folder that no longer exists is exit 64): same sanitized copy, same sandbox, same checks and verdict
 rules; the CLI adds no validation logic, runs no project code and installs no dependencies. Options: `--format text|json|sarif`,
 `--timeout SECONDS` (per tool/sandbox run, default 120, max 3600), `--osv-offline` (no-op: always offline), `--no-python-syntax`, `--no-python-analysis`,
 `--no-dependency-scan`, `--no-secrets-check`, `--no-hidden-characters`, `--no-suspicious-files`, `--accept-file FILE` (the old `--no-javascript-check` is still accepted, hidden, and does nothing). A disabled check is reported as `skipped`, which makes the verdict at best WARNING.

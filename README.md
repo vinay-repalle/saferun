@@ -24,7 +24,7 @@ SafeRun is released under the [MIT License](https://github.com/vinay-repalle/saf
 ## Key features
 - **Restricted Docker sandbox** (Phase 1): read-only sanitized project copy, no network, non-root, no capabilities, resource limits, verified at run time.
 - **Validation engine** (Phase 2): Python syntax check (a "can the scanner read this file" step: it parses the file, it does not run it) in the sandbox; Semgrep (Python), an **offline** OSV-Scanner dependency scan and a **hardcoded-secrets scan** (gitleaks), all run **only inside a verified, locked-down analyzer container** (Phase 5B, no host-side fallback); one normalized report and a PASS / WARNING / FAIL verdict. Two checks that read every file of any type, also in the sandbox: **hidden characters** and **suspicious files** (see below).
-- **CLI** (Phase 3): `saferun scan PATH`, text or JSON output, deterministic exit codes. Incomplete scans never report PASS.
+- **CLI** (Phase 3): `saferun scan [PATH]` (default: the current folder), text or JSON output, deterministic exit codes. Incomplete scans never report PASS.
 
 ## Prerequisites
 **Docker, running Linux containers and reachable by your user.** Remote Docker endpoints are refused (the project is bind-mounted by host path). The daemon must provide cgroup limits (memory, swap, pids, CPU) and seccomp.
@@ -61,6 +61,7 @@ What `saferun init` does, in order, and what it never does:
 **`scan` vs `run`:** `saferun scan` only *reads* files and **executes nothing** (project code is never run). `saferun run` scans a script first, and only if the verdict allows it executes the script inside the hardened sandbox.
 ```bash
 saferun scan ./my-project                 # human-readable report; nothing is executed
+saferun scan                              # the same for the current folder (stderr names it)
 saferun scan ./my-project --format json   # machine-readable report (schema_version 1)
 saferun scan . --format sarif > saferun.sarif   # SARIF 2.1.0 for code scanning tools (same verdict and exit code; see docs/cli.md)
 saferun run my_script.py -- arg1 arg2     # scan first, then run inside the sandbox only if allowed

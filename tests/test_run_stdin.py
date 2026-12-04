@@ -135,7 +135,7 @@ def test_short_reads_from_a_pipe_are_joined():
 
 def test_a_file_argument_never_reads_stdin(tmp_path):
     script = tmp_path / "s.py"
-    script.write_text("print(1)\n")
+    script.write_bytes(b"print(1)\n")
     rec, err = Recorder(), io.StringIO()
     rc = runcmd.run_script(str(script), [], out=io.StringIO(), err=err, scan=lambda r, o: report(), sandbox=rec, stdin=Stdin(b"other"))
     assert rc == 0 and rec.calls[0][3] == b"print(1)\n" and "standard input" not in err.getvalue()
