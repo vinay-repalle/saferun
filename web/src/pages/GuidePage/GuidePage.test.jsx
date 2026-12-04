@@ -143,10 +143,23 @@ describe('Guide page', () => {
   it('shows the installed version, the real PyPI and release links and the alpha status', () => {
     const { container } = render(<GuidePage />)
     const rel = container.querySelector('#release')
-    expect(rel.textContent).toContain('0.0.3')
+    expect(rel.textContent).toContain('0.0.4')
     expect(rel.textContent).toMatch(/alpha software/)
     expect(rel.textContent).toContain('pip install --upgrade saferun-cli')
     const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))
     expect(hrefs).toEqual(expect.arrayContaining(['https://pypi.org/project/saferun-cli/', 'https://github.com/vinay-repalle/saferun/releases']))
+  })
+
+  it('documents the commands added after 0.0.3, with their limits, and no stale "planned" claim', () => {
+    const { container } = render(<GuidePage />)
+    const cmds = container.querySelector('#commands').textContent
+    for (const c of ['saferun scan . --format sarif', 'curl -fsSL URL | saferun run -', 'saferun run --install-deps my_script.py', 'saferun cleanup', 'saferun osv-db update --if-stale',
+      'The code inside the packages is not checked', 'has not been tried yet']) expect(cmds).toContain(c)
+    expect(cmds).not.toContain('The only command that uses the network')
+    const checks = container.querySelector('#checks').textContent
+    for (const c of ['Hidden characters', 'Suspicious files']) expect(checks).toContain(c)
+    expect(checks).not.toMatch(/installing dependencies are planned/)
+    expect(container.querySelector('#components').textContent).toContain('OSV data older than 30 days, or an analyzer image from an older SafeRun release')
+    expect(container.querySelector('#fix').textContent).toContain('shows the analyzer as OUTDATED')
   })
 })

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..sandbox import SensitivePolicy, WorkspaceLimits
 from ..sandbox.workspace import create_workspace
-from . import accept as accept_mod, osv, pysyntax, secretscan, semgrep
+from . import accept as accept_mod, hiddenchars, osv, pysyntax, secretscan, semgrep, suspfiles
 from .context import CheckContext
 from .explain import with_explanation
 from .model import CheckResult, CheckStatus, Finding, Severity, ValidationReport, clean_text
@@ -24,6 +24,8 @@ class ValidationOptions:
     python_syntax: bool = True         # compile() in the sandbox
     dependency_scan: bool = True
     secrets_check: bool = True         # gitleaks in the analyzer container: hardcoded secrets (values are never reported)
+    hidden_characters: bool = True     # bidi/zero-width/tag characters and look-alike Python names, in the python sandbox image
+    suspicious_files: bool = True      # executables, native libraries, archives, orphan .pyc, auto-run files, in the python sandbox image
     tool_timeout_s: float = 120.0      # per external tool / sandbox run
     osv_offline: bool = True           # kept for compatibility: OSV-Scanner always runs offline (no network) since Phase 5B
     osv_db_dir: Path | None = None     # offline OSV database directory (default: saferun.engine.osvdb.default_dir())
@@ -83,7 +85,9 @@ def validate_project(project_dir, options: ValidationOptions | None = None, *, c
         for enabled, name, mod in ((opts.python_syntax, pysyntax.NAME, pysyntax),
                                    (opts.python_analysis, semgrep.NAME, semgrep),
                                    (opts.dependency_scan, osv.NAME, osv),
-                                   (opts.secrets_check, secretscan.NAME, secretscan)):
+                                   (opts.secrets_check, secretscan.NAME, secretscan),
+                                   (opts.hidden_characters, hiddenchars.NAME, hiddenchars),
+                                   (opts.suspicious_files, suspfiles.NAME, suspfiles)):
             if enabled:
                 checks.append(_guarded(name, mod.run_check, ctx))
             else:
@@ -106,3 +110,16 @@ def validate_project(project_dir, options: ValidationOptions | None = None, *, c
         return ValidationReport(verdict, reasons, complete, checks, workspace, accepted=accepted, accept_notes=accept_notes)
     finally:
         ws.cleanup()
+
+
+def validate_dependencies(project_dir, options: ValidationOptions | None = None, extra_checks: tuple[CheckResult, ...] = ()
+                          ) -> ValidationReport:
+    """Only the dependency-vulnerability check, for `saferun run --install-deps`: `project_dir` holds a generated requirements.txt of
+    the exact `name==version` pins pip installed. The other checks are left out (not reported as skipped: they have nothing to look at),
+    `extra_checks` (the requested-name check) are added, and the verdict is computed over these checks with the normal rules."""
+    opts = replace(options or ValidationOptions(), python_syntax=False, python_analysis=False, dependency_scan=True,
+                   secrets_check=False, hidden_characters=False, suspicious_files=False, accept=())
+    rep = validate_project(project_dir, opts)
+    checks = [c for c in rep.checks if c.name in (WORKSPACE_CHECK, osv.NAME)] + list(extra_checks)
+    verdict, reasons, complete = compute_verdict(checks)
+    return ValidationReport(verdict, reasons, complete, checks, rep.workspace)

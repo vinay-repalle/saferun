@@ -29,10 +29,10 @@ const WALK_LINUX = [
     ['saferun doctor', 'saferun status'], 'saferun status lists the components and exits 0 only when all are ready.'],
   ['Run your first scan', 'Scans a local folder. Nothing in it is executed, and the scan needs no network.',
     ['saferun scan ./my-project'],
-    'Exit codes: 0 PASS, 1 FAIL, 2 WARNING (including any incomplete scan), 64 bad usage, 70 fatal error.'],
+    'Inside the project folder, saferun scan alone scans the folder you are in (it prints the full path). Exit codes: 0 PASS, 1 FAIL, 2 WARNING (including any incomplete scan), 64 bad usage, 70 fatal error.'],
   ['Run a Python script safely', 'Scans the script first and runs it only inside the hardened sandbox (no network, read-only, non-root, resource limits) if the scan allows it. A FAIL or WARNING is refused.',
     ['saferun run my_script.py'],
-    'Put saferun options before the script name. A PASS is not proof the script is safe; the sandbox limits its impact. Scripts that need the network or third-party packages fail inside it.'],
+    'Put saferun options before the script name. A PASS is not proof the script is safe; the sandbox limits its impact. Scripts that need the network fail inside it; for third-party packages add --install-deps (see Commands).'],
 ]
 
 const WALK_WINDOWS = [
@@ -100,11 +100,11 @@ const CONCEPTS = [
   ['Docker downloads and runs the images', 'Setup uses it to pull images. Every scan then runs inside containers without network access, with your project mounted read-only.'],
   ['Cosign verifies the signed analyzer', 'Setup gets a hash-verified cosign for itself if you have none. Cosign checks the analyzer\'s signature against this project\'s release workflow and a release tag before the image is pulled, and the image must match the digest recorded in SafeRun. There is no unsigned download. A signature does not prove the project itself was never compromised. Whichever way it is installed, the analyzer is then locked locally.'],
   ['The Python image is pinned by digest', 'It is trusted only if Docker reports exactly the digest in SafeRun\'s source. A tag that merely exists is not enough. It is not cosign-checked; the digest is its anchor.'],
-  ['Normal scans run without network', 'Setup is the only step that needs the internet (plus saferun osv-db update later). After it, scans work offline against the local OSV data.'],
+  ['Normal scans run without network', 'Setup is the only step that needs the internet (plus saferun osv-db update later, and the opt-in saferun run --install-deps, which downloads packages from PyPI). After it, scans work offline against the local OSV data.'],
 ]
 
 const COMPONENTS = [
-  { key: 'python', n: 1, title: 'Python sandbox image', does: 'Runs the Python syntax check, and the scripts you start with saferun run, in a locked-down container.', size: '~190 MB', enables: ['Python syntax', 'Run in sandbox'] },
+  { key: 'python', n: 1, title: 'Python sandbox image', does: 'Runs the Python syntax check, the hidden-character and suspicious-file checks, and the scripts you start with saferun run, in a locked-down container.', size: '~190 MB', enables: ['Python syntax', 'Hidden characters', 'Suspicious files', 'Run in sandbox'] },
   { key: 'analyzer', n: 2, title: 'Analyzer image', does: 'Holds Semgrep, its rules, OSV-Scanner and gitleaks. Runs the static code analysis, the secrets scan and the dependency scan.', size: '~740 MB, signed download', enables: ['Static analysis', 'Secrets scan', 'Dependency scan'] },
   { key: 'osv-db', n: 3, title: 'OSV vulnerability database', does: 'Local vulnerability data, so dependency scans run offline.', size: '~36 MB download', enables: ['Dependency scan'] },
 ]
@@ -113,7 +113,7 @@ const STATES = [
   ['READY', 'ready', 'Installed and verified just now.', 'Nothing to do.'],
   ['MISSING', 'warn', 'Not installed.', 'saferun init --only <name>'],
   ['INVALID', 'fail', 'Present but failed verification (wrong digest, changed lock, damaged data).', 'saferun init --only <name>  (analyzer: add --repair)'],
-  ['OUTDATED', 'warn', 'Valid but older than 30 days (OSV data).', 'saferun osv-db update'],
+  ['OUTDATED', 'warn', 'OSV data older than 30 days, or an analyzer image from an older SafeRun release (scans do not use it).', 'saferun osv-db update  (analyzer: saferun init)'],
 ]
 
 const COMMANDS = [
@@ -124,19 +124,26 @@ const COMMANDS = [
   ['Rebuild a failed analyzer', 'saferun init --only analyzer --repair', 'Replaces the analyzer image and its lock with a fresh install (the signature-checked release, or a local build with --build-local). Only when status says INVALID.'],
   ['Build the analyzer locally', 'saferun init --only analyzer --build-local', 'Builds it from the repository recipe instead of installing the signed download. Needs a SafeRun checkout and internet for PyPI and GitHub, not cosign. Never done automatically.'],
   ['Check the analyzer signature', 'saferun verify-images --signature', 'Online, needs cosign: confirms the recorded release is signed by this project\'s release workflow and names the pinned digest. Exit code 1 on any failure.'],
+  ['Scan the folder you are in', 'saferun scan', 'The same as saferun scan . : the full path of the folder is printed on stderr and in the report header.'],
+  ['Report for code scanning tools (SARIF)', 'saferun scan . --format sarif > saferun.sarif', 'SARIF 2.1.0 with the same verdict and exit code as --format json. A viewer that lists alerts only shows an incomplete scan as clean, so check the exit code. Uploading to GitHub code scanning has not been tried yet.'],
   ['Accept a dependency risk you have judged', 'saferun scan ./my-project --accept-file ~/saferun-accepts.toml', 'Each [[accept]] entry needs an id, a reason and an expiry date. The file is never read from the scanned project. Accepted findings stay listed but leave the verdict; after the expiry date they count again.'],
-  ['Turn the secrets scan off', 'saferun scan ./my-project --no-secrets-check', 'The check is reported as skipped, which makes the verdict WARNING at best. Secret values are never printed: only rule, file and line.'],
+  ['Turn the secrets scan off', 'saferun scan ./my-project --no-secrets-check', 'The check is reported as skipped, which makes the verdict WARNING at best. Secret values are never printed: only rule, file and line. --no-hidden-characters and --no-suspicious-files work the same way.'],
   ['Look for look-alike package names', 'saferun check-names --project ./my-project', 'A separate command: scan and run never do this check. Add --online to look names up on pypi.org (names only are sent).'],
   ['Plain output for logs and CI', 'saferun scan ./my-project --color never', 'Colours, icons and the spinner appear only on a terminal; --format json is always plain. NO_COLOR is honoured.'],
   ['Diagnose the installation (read-only)', 'saferun doctor', 'PASS, WARNING or FAIL per check, with the fix for each problem. Exit code 1 if anything failed. --online also re-verifies the release signature; --format json for tools.'],
   ['Scan a script and run it only in the sandbox', 'saferun run my_script.py', 'saferun scan only reads files; run scans first, then executes in the sandbox. Refused on FAIL (exit 1) or WARNING (exit 2); --allow-warnings accepts a WARNING only from a complete scan with no high or critical finding. Exit 3: the script ran but failed or timed out. Options go before the script name.'],
+  ['Scan and run a downloaded script', 'curl -fsSL URL | saferun run -', 'Use it instead of curl … | python. SafeRun reads the whole script first (at most 5 MB), prints its size and SHA-256, and scans and runs that one copy in the sandbox. Use curl -f so an HTTP error sends nothing.'],
+  ['Run a script that needs packages (online)', 'saferun run --install-deps my_script.py', 'Installs the packages the script declares (a # /// script block) or that you add with --with NAME, from PyPI, as wheels only, with pip on your computer; no package code runs there. Every installed package is checked against the offline OSV data, and the requested names for look-alikes of popular PyPI names; then they are mounted read-only in the sandbox. The code inside the packages is not checked.'],
+  ['Remove what SafeRun left behind', 'saferun cleanup', 'Lists old analyzer images, OSV data SafeRun no longer uses and leftovers of crashed runs, then asks before removing them (--yes in scripts). Never touches the current analyzer or the python image.'],
   ['See what is installed', 'saferun status', 'Exit code 0 only when everything is ready. Add --format json for scripts.'],
-  ['Update the vulnerability data', 'saferun osv-db update', 'The only command that uses the network. Sends nothing about your project.'],
-  ['Check the data age and integrity', 'saferun osv-db status', 'Older than 30 days makes the dependency check incomplete.'],
+  ['Update the vulnerability data', 'saferun osv-db update', 'Downloads the OSV data. Sends nothing about your project.'],
+  ['Keep the data fresh on a schedule', 'saferun osv-db update --if-stale', 'Downloads only when the data is missing, invalid or older than 30 days. Run it daily from cron or Task Scheduler (examples in the CLI reference).'],
+  ['Check the data age and integrity', 'saferun osv-db status', 'Older than 30 days makes the dependency check incomplete. From day 25, scan, status, doctor and this command warn.'],
 ]
 
 const CHECKS = [
   ['Python syntax (can the scanner read this file?)', 'python'], ['Static analysis (Semgrep)', 'analyzer'], ['Hardcoded secrets (gitleaks)', 'analyzer'], ['Dependency vulnerabilities', 'analyzer + osv-db'],
+  ['Hidden characters (invisible, direction-changing and tag characters, look-alike names)', 'python'], ['Suspicious files (programs, native libraries, disguised files, archives, auto-run files)', 'python'],
 ]
 
 const FIXES = [
@@ -150,6 +157,7 @@ const FIXES = [
   ['A component says INVALID', 'Images are repaired by pulling the pinned digest. The analyzer is reinstalled only with --repair, because that replaces the image and its lock. Investigate first if you did not expect it.'],
   ['saferun doctor reports a FAIL or WARNING', 'Read the fix printed under that line and run it, then run saferun doctor again. It changes nothing itself. Add --online to also re-verify the signature of the published analyzer release.'],
   ['Setup says the signature could not be verified', 'Nothing was pulled or trusted. Check your internet access to ghcr.io and sigstore.dev, then retry. If it keeps failing, do not use --build-local to get around it without finding out why.'],
+  ['After an upgrade, saferun status shows the analyzer as OUTDATED', 'The new SafeRun version pins newer analyzer tools or rules. Run saferun init: it replaces the analyzer (no --repair needed) and then removes the old image if no container uses it. Scans never use an outdated analyzer. saferun cleanup removes other old images.'],
   ['The dependency scan says incomplete', 'The OSV data is older than 30 days. Run saferun osv-db update. Until then findings are still shown, but the result can never be PASS.'],
   ['Setup says there is no internet access, or you are offline', 'Setup needs Docker Hub, ghcr.io and sigstore.dev (signed analyzer; a local build needs PyPI and GitHub instead) and the OSV download once. Without them it keeps what is already valid and lists what is missing. See Working offline below; the analyzer cannot be installed on a machine that never has internet.'],
   ['Nothing is skipped silently', 'A check whose component is missing is reported, never skipped, and SafeRun never falls back to tools installed on your computer.'],
@@ -348,7 +356,7 @@ export function GuidePage() {
             <thead><tr><th>Check</th><th>Needs</th></tr></thead>
             <tbody>{CHECKS.map(([a, b]) => <tr key={a}><td>{a}</td><td><code>{b}</code></td></tr>)}</tbody>
           </table>
-          <p className="fine">SafeRun is Python-only: JavaScript files are not checked and npm lockfiles are not scanned (the report says so, and it does not change the verdict). Not installed on purpose: Semgrep, OSV-Scanner and gitleaks never run on your computer, only inside the analyzer container. Running your tests and installing dependencies are planned, not available.</p>
+          <p className="fine">SafeRun is Python-only: JavaScript files are not checked and npm lockfiles are not scanned (the report says so, and it does not change the verdict). Not installed on purpose: Semgrep, OSV-Scanner and gitleaks never run on your computer, only inside the analyzer container. Running your tests is not available. Packages are installed only for saferun run --install-deps (online, opt-in), never for a scan.</p>
         </section>
 
         <section id="verdicts" className="card g-section">
@@ -391,7 +399,7 @@ export function GuidePage() {
           <h2>Releases, upgrading and reporting problems</h2>
           <dl className="g-defs">
             <div><dt>Current release</dt><dd>SafeRun {VERSION}, published on <a href={PYPI} target="_blank" rel="noreferrer noopener">PyPI</a> as saferun-cli and as a <a href={RELEASES} target="_blank" rel="noreferrer noopener">GitHub release</a>. Check yours with saferun --version.</dd></div>
-            <div><dt>Upgrading</dt><dd>Run pip install --upgrade saferun-cli, then saferun init (it skips what is already valid) and saferun doctor. A new analyzer image is a separate, signed release that SafeRun records and verifies by digest.</dd></div>
+            <div><dt>Upgrading</dt><dd>Run pip install --upgrade saferun-cli, then saferun init (it skips what is already valid and replaces an outdated analyzer) and saferun doctor. A new analyzer image is a separate, signed release that SafeRun records and verifies by digest. saferun cleanup removes old images afterwards.</dd></div>
             <div><dt>Status</dt><dd>{ALPHA_NOTICE}</dd></div>
             <div><dt>Reporting a vulnerability</dt><dd>Report privately through GitHub, not in a public issue. See the <a href={SECURITY_POLICY} target="_blank" rel="noreferrer noopener">security policy</a>.</dd></div>
           </dl>

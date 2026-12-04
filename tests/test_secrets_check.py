@@ -253,7 +253,7 @@ def test_real_gitleaks_finds_a_fake_token_and_never_reports_the_value(tmp_path, 
     assert tok not in cli.render_text(rep, str(p))
     assert cli.main(["scan", str(p), "--format", "json", "--no-python-syntax", "--no-python-analysis", "--no-dependency-scan", "--no-javascript-check"]) == 1
     out = capsys.readouterr()
-    assert tok not in out.out and tok not in out.err and json.loads(out.out)["checks"][-1]["findings"][0]["line"] == 2
+    assert tok not in out.out and tok not in out.err and [c for c in json.loads(out.out)["checks"] if c["name"] == "hardcoded-secrets"][0]["findings"][0]["line"] == 2
 
 
 @needs_analyzer

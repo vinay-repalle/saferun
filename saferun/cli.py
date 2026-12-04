@@ -1,4 +1,4 @@
-"""SafeRun command line: `saferun scan PATH`. A thin front end over `saferun.engine.validate_project`.
+"""SafeRun command line: `saferun scan [PATH]`. A thin front end over `saferun.engine.validate_project`.
 
 Exit codes (deterministic, documented in docs/cli.md):
   0   PASS      all applicable checks completed with no findings above informational
@@ -42,9 +42,13 @@ MAX_TIMEOUT_S = 3600.0
 EPILOG = """\
 examples:
   saferun scan ./my-project                 human-readable report
+  saferun scan                              the same for the current folder (like saferun scan .)
   saferun scan ./my-project --format json   machine-readable report (schema_version 1)
+  saferun scan . --format sarif > saferun.sarif   SARIF 2.1.0 report for code scanning tools
   saferun init                              first-run setup: install and verify what the checks need (--all for scripts/CI)
   saferun run script.py                     scan a script, then run it ONLY inside the sandbox (refused on FAIL)
+  curl -fsSL URL | saferun run -            the same for a script read from standard input
+  saferun run --install-deps script.py      ONLINE: also install the packages it declares (wheels only, checked) for the sandbox
   saferun doctor                            diagnose the installation (PASS / WARNING / FAIL)
   saferun status                            show which components are installed and verified
   saferun osv-db update                     download the offline OSV vulnerability data used by the dependency scan
@@ -85,11 +89,13 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--color", choices=("auto", "always", "never"), default="auto",
                         help="coloured output and progress animation: auto = only on a terminal (honours NO_COLOR), always, never")
-    v = sub.add_parser("scan", help="validate a local project directory", description=(
-        "Validate a local project directory with the SafeRun engine and print the verdict."),
+    v = sub.add_parser("scan", help="validate a local project directory (default: the current folder)", description=(
+        "Validate a local project directory with the SafeRun engine and print the verdict. "
+        "Without PATH the current folder is scanned."),
         epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, parents=[common])
-    v.add_argument("path", help="project directory to validate")
-    v.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")
+    v.add_argument("path", nargs="?", default=None, help="project directory to validate (default: the current folder)")
+    v.add_argument("--format", choices=("text", "json", "sarif"), default="text",
+                   help="output format (default: text); sarif = SARIF 2.1.0 for code scanning tools (same verdict and exit code)")
     v.add_argument("--timeout", type=_timeout, default=120.0, metavar="SECONDS",
                    help="time limit per external tool / sandbox run (default: 120)")
     v.add_argument("--osv-offline", action="store_true",
@@ -103,6 +109,10 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--no-dependency-scan", action="store_true", help="skip the OSV dependency scan (no network use)")
     v.add_argument("--no-javascript-check", action="store_true", help=argparse.SUPPRESS)   # hidden no-op: the JavaScript check was removed; accepted so existing scripts keep working
     v.add_argument("--no-secrets-check", action="store_true", help="skip the gitleaks scan for hardcoded secrets (a skipped check keeps the verdict at WARNING at best)")
+    v.add_argument("--no-hidden-characters", action="store_true",
+                   help="skip the check for hidden bidirectional, zero-width and tag characters and look-alike Python names (verdict at best WARNING)")
+    v.add_argument("--no-suspicious-files", action="store_true",
+                   help="skip the check for executables, native libraries, archives, .pyc files without source and auto-run files (verdict at best WARNING)")
     w = sub.add_parser("verify-images", help="check that local Docker images match the pinned digests", description=(
         "Check that the container images SafeRun runs are present locally with the digests pinned in the code. "
         "Read-only: nothing is pulled or changed. Exit 0 when every image is verified, 1 when one is missing or "
@@ -150,11 +160,18 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="scan a Python script and, if the scan allows it, run it inside the sandbox", description=(
         "Scans the script, refuses to run it on FAIL (or on WARNING unless --allow-warnings), otherwise runs it ONLY inside the hardened Docker sandbox "
         "(no network, read-only filesystem, non-root, resource limits). It never runs on the host. A passing scan is not proof of safety."), parents=[common])
-    r.add_argument("script", help="Python script (.py) to scan and run")
+    r.add_argument("script", help="Python script (.py) to scan and run, or - to read the script from standard input (up to 5 MB)")
     r.add_argument("script_args", nargs=argparse.REMAINDER, help="arguments for the script; saferun options must come BEFORE the script name")
-    r.add_argument("--project-dir", metavar="DIR", help="stage and scan this whole directory (it must contain the script) instead of only the script")
+    r.add_argument("--project-dir", metavar="DIR", help="stage and scan this whole directory (it must contain the script) instead of only the script; not with -")
     r.add_argument("--timeout", type=_timeout, default=30.0, metavar="SECONDS", help="run time limit inside the sandbox (default: 30)")
     r.add_argument("--allow-warnings", action="store_true", help="run despite a WARNING that comes from a COMPLETE scan with no high/critical finding (never on FAIL, an incomplete check or a serious finding)")
+    r.add_argument("--install-deps", action="store_true",
+                   help="ONLINE: install the packages the script declares (its '# /// script' metadata, --with, --requirements) from PyPI with pip "
+                        "on this machine, wheels only (no package code runs here), check them (offline OSV data, look-alike names) and "
+                        "make them importable read-only in the sandbox; sends package names to PyPI, never code")
+    r.add_argument("--with", dest="with_reqs", action="append", default=[], metavar="REQ",
+                   help="with --install-deps: also install this package (name, optional [extras] and version conditions); repeatable")
+    r.add_argument("--requirements", metavar="FILE", help="with --install-deps: also install the packages listed in this file (one plain requirement per line)")
     dc = sub.add_parser("doctor", help="diagnose the installation (read-only): PASS / WARNING / FAIL per check", description=(
         "Checks Python, the operating system, Docker, the sandbox and analyzer images, cosign, the OSV data (age and integrity) and the data directory. "
         "Changes nothing. Exit 0 if nothing FAILED, 1 otherwise."), parents=[common])
@@ -309,6 +326,10 @@ def _next_steps(report: ValidationReport) -> list[str]:
         steps.append("Remove the hardcoded secrets, rotate any that were real (they may already be exposed), and read them from the environment instead.")
     if "workspace" in cats:
         steps.append("Remove or rotate the credential-like files that were found.")
+    if "hidden-character" in cats:
+        steps.append("Open the flagged lines in an editor that shows hidden characters, remove the ones you did not add, and rewrite look-alike names in plain letters.")
+    if "suspicious-file" in cats:
+        steps.append("Check where the flagged files came from, and remove programs, archives and compiled files the project does not need.")
     if _gaps(report):
         steps.append("Some checks did not fully run: `saferun status` shows what is missing and the exact fix.")
     return steps
@@ -623,10 +644,14 @@ def main(argv: list[str] | None = None) -> int:
         from . import runcmd
         rest = args.script_args[1:] if args.script_args[:1] == ["--"] else args.script_args
         th = ui.theme_for(sys.stdout, args.color)
+        label = runcmd.STDIN_LABEL if args.script == runcmd.STDIN_ARG else args.script
         try:
             return runcmd.run_script(args.script, rest, project_dir=args.project_dir, timeout_s=args.timeout, allow_warnings=args.allow_warnings,
-                                     out=sys.stdout, err=sys.stderr,
-                                     render=lambda rep: (render_styled(rep, args.script, th) if th.on else render_text(rep, args.script)) + "\n")
+                                     out=sys.stdout, err=sys.stderr, stdin=getattr(sys.stdin, "buffer", None),
+                                     install_deps=args.install_deps, with_reqs=args.with_reqs, requirements_file=args.requirements,
+                                     render=lambda rep: (render_styled(rep, label, th) if th.on else render_text(rep, label)) + "\n",
+                                     render_deps=lambda rep: (render_styled(rep, "<installed packages>", th) if th.on
+                                                              else render_text(rep, "<installed packages>")) + "\n")
         except KeyboardInterrupt:
             return _fail("interrupted", EXIT_INTERRUPTED)
     if args.command == "doctor":
@@ -645,6 +670,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "scan":
         parser.print_help(sys.stderr)
         return EXIT_USAGE
+    if args.path is None:   # no folder given: scan the current folder, and say which one (stderr; stdout formats unchanged)
+        try:
+            args.path = str(Path.cwd())
+        except OSError as e:
+            return _fail(f"cannot read the current folder: {e}", EXIT_USAGE)
+        print(f"note: no folder given; scanning the current folder: {_s(args.path)}", file=sys.stderr)
     project = Path(args.path)
     if not project.exists():
         return _fail(f"path does not exist: {args.path}", EXIT_USAGE)
@@ -663,10 +694,11 @@ def main(argv: list[str] | None = None) -> int:
         accept=entries,
         python_analysis=not args.no_python_analysis, python_syntax=not args.no_python_syntax,
         dependency_scan=not args.no_dependency_scan, secrets_check=not args.no_secrets_check,
+        hidden_characters=not args.no_hidden_characters, suspicious_files=not args.no_suspicious_files,
         tool_timeout_s=args.timeout, osv_offline=True)   # always offline; --osv-offline is a no-op
     t0 = time.monotonic()
     try:
-        with ui.Spinner(sys.stderr, "Scanning: syntax, static analysis, secrets, dependencies (each in a locked-down container)", ui.theme_for(sys.stderr, args.color)):
+        with ui.Spinner(sys.stderr, "Scanning: syntax, static analysis, secrets, dependencies, hidden characters, suspicious files (each in a locked-down container)", ui.theme_for(sys.stderr, args.color)):
             report = validate_project(project, options)
     except KeyboardInterrupt:
         return _fail("interrupted", EXIT_INTERRUPTED)
@@ -676,6 +708,9 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(f"internal error (no verdict): {type(e).__name__}: {e}", EXIT_FATAL)
     if args.format == "json":
         sys.stdout.write(json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
+    elif args.format == "sarif":
+        from .sarif import render_sarif
+        sys.stdout.write(render_sarif(report))
     else:
         th = ui.theme_for(sys.stdout, args.color)
         sys.stdout.write(render_styled(report, args.path, th, time.monotonic() - t0) if th.on else render_text(report, args.path))

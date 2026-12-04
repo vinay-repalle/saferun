@@ -1,6 +1,6 @@
 # Clean-environment install, validation and CI
 
-The **Install** section below is the supported way to get SafeRun (release **0.0.3**, alpha). The validation sections are *procedures* for you to run; their results are recorded in `STAGES.md` and `docs/history.md`, not here.
+The **Install** section below is the supported way to get SafeRun (release **0.0.4**, alpha). The validation sections are *procedures* for you to run; their results are recorded in `STAGES.md` and `docs/history.md`, not here.
 
 ## Install
 
@@ -9,7 +9,7 @@ SafeRun is published as the PyPI package **`saferun-cli`** (the name `saferun` b
 ```bash
 pip install saferun-cli          # or: pipx install saferun-cli · uv tool install saferun-cli · poetry add saferun-cli
                                  # Poetry must be 2.0 or newer (see below)
-saferun --version                # 0.0.3
+saferun --version                # 0.0.4
 saferun init                     # Docker check, verified cosign, signed analyzer image, OSV data (~36 MB)
 saferun doctor                   # PASS / WARNING / FAIL
 saferun run my_script.py         # scan, then run only inside the sandbox
@@ -47,6 +47,7 @@ The analyzer release `analyzer-v1.2.0` is recorded in `ANALYZER_RELEASE`, so `in
 
 # 2. everything, including the Docker sandbox and the real analyzer (after `saferun init --all`); fails instead of skipping
 SAFERUN_REQUIRE_DOCKER=1 .venv/bin/python -m pytest -q -ra
+#    add SAFERUN_NETWORK_TESTS=1 to also run the one test that downloads from PyPI (`run --install-deps` with requests)
 
 # 3. website (optional)
 (cd web && npm ci --ignore-scripts && npm test && npm run build)
@@ -57,6 +58,35 @@ python3 -m zipfile -l dist/*.whl | grep -E 'rules/python.yml|rules/gitleaks.toml
 tar tzf dist/*.tar.gz | grep docker/analyzer/Dockerfile
 python3 -m venv /tmp/clean-wheel && /tmp/clean-wheel/bin/pip install dist/*.whl && (cd /tmp && /tmp/clean-wheel/bin/saferun --version && /tmp/clean-wheel/bin/saferun doctor)
 ```
+
+## Clean-machine end-to-end test (`tools/e2e/clean_machine.py`)
+
+Checks the path a new user takes, on a machine with no SafeRun state, and writes a report. Each step has an expected exit code and expected JSON fields:
+1. Build the wheel from the committed source (`git archive HEAD`, so uncommitted changes are not included) and install it into a fresh venv. `--pypi VERSION` installs the published `saferun-cli` instead.
+2. `saferun status`: nothing is ready yet.
+3. `saferun init --all`: cosign, the signed analyzer by digest, the python image, the OSV data.
+4. `status`, `doctor` (a FAIL fails the run; warnings are recorded) and `verify-images --signature`.
+5. `scan` of generated sample projects:
+
+   | Sample | Expected |
+   |---|---|
+   | clean | PASS |
+   | `eval` | FAIL |
+   | fake npm token made at run time | FAIL, and the token never appears in any output |
+   | `requests==2.19.1` | a dependency finding |
+   | bidi character in a `.py` file | FAIL |
+   | program named `.png` | WARNING |
+   | syntax error | WARNING |
+
+6. `run` of a clean script (it runs in the sandbox) and of the `eval` script (refused, not run).
+7. `cleanup`, list only.
+
+Linux only; needs Docker and internet access (pypi.org, Docker Hub, ghcr.io, Sigstore, github.com, the OSV data bucket). Nothing about any project is sent.
+
+- **On GitHub (the real clean machine):** Actions → `clean-machine` → *Run workflow* ([`.github/workflows/clean-machine.yml`](../.github/workflows/clean-machine.yml)). GitHub shows that button only once the workflow file is on the default branch (`main`); you can then pick any branch to test. It runs only when started by hand, on a fresh `ubuntu-24.04` runner, with read-only permissions and no secrets. The optional input `pypi_version` tests a published version instead. The report (`report.md`, `report.json`, `logs/`) is uploaded as the artifact `clean-machine-report`. It downloads about 1 GB.
+- **Locally:** `python3 tools/e2e/clean_machine.py --out-dir e2e-report`. The venv, `HOME`, `XDG_*` folders and `TMPDIR` are fresh temporary folders, so your real analyzer lock, cosign copy and OSV data are not used or changed. Docker images are shared with your Docker daemon, though. Setup tags the signed analyzer as `saferun-analyzer:local`, which your own installation also uses, so the script refuses to start when that tag exists. With `--shared-docker` it runs anyway: it records the tag's image ID first and tags it back at the end if the run changed it (a failed restore fails the run and prints the `docker tag` command to fix it). It never deletes images and never passes `--yes` to `cleanup`. `--keep` keeps the temporary folder. Without `ensurepip` (Debian/Ubuntu without `python3-venv`), `virtualenv` is used for the venvs if it is installed.
+- **Exit codes:** 0 every step matched · 1 a step did not (a failed install or setup step stops the run; the rest are listed as "not run") · 64 usage, refusal, or not Linux · 70 internal error.
+- **What it does not show:** Windows and macOS (GitHub's macOS runners have no Docker and its Windows runners run Windows containers only; use [platform-test-checklist.md](platform-test-checklist.md)), ARM64, and whether SafeRun's checks are good enough. A passing run means installing and using SafeRun worked on that machine; it is not a security evaluation. The expectations match the checkout the script comes from, so testing an older published version can fail steps for checks that version does not have.
 
 ## Continuous integration (`.github/workflows/ci.yml`)
 
@@ -75,7 +105,7 @@ The `docker` job is advisory because it depends on the runner's Docker/cgroup co
 
 ## Publishing the package
 
-`0.0.3` is published on <https://pypi.org/project/saferun-cli/>. The maintainer procedure (TestPyPI first, then PyPI) is in [release-pypi.md](release-pypi.md).
+`0.0.4` is published on <https://pypi.org/project/saferun-cli/> (release notes: [release-notes-0.0.4.md](release-notes-0.0.4.md)). The maintainer procedure (TestPyPI first, then PyPI) is in [release-pypi.md](release-pypi.md).
 
 ## Manual GitHub settings
 

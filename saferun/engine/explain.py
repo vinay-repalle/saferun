@@ -70,6 +70,36 @@ _EXACT = {
     "python.syntax-error":
         "Python could not read this file, so the other Python checks may have missed problems in it. "
         "Fix the syntax error at this line and scan again.",
+    "hidden-characters.bidi-control":
+        "Bidirectional control characters change the order in which text is shown, so code can look different from how it runs "
+        "(\"Trojan Source\"). Open the line in an editor that shows them and remove any you did not add on purpose.",
+    "hidden-characters.tag-character":
+        "Tag characters are invisible in most editors and can hide text, for example instructions meant for an AI tool that reads "
+        "the file. Remove them unless you know why they are there (a few flag emoji use them).",
+    "hidden-characters.invisible":
+        "Zero-width characters, or a byte order mark in the middle of a file, are invisible, so two names or texts that look the "
+        "same can differ. Remove them unless you added them on purpose.",
+    "hidden-characters.lookalike-identifier":
+        "This name uses look-alike letters (for example full-width ones) that Python treats as plain letters, so it can call a "
+        "function such as eval while hiding from searches and reviews. Rewrite the name in plain letters.",
+    "suspicious-files.executable":
+        "This is a compiled program (ELF, PE or Mach-O). Script projects rarely need one, and SafeRun cannot check what it does. "
+        "Find out where it came from before you run anything in this project.",
+    "suspicious-files.native-library":
+        "This is a native library (.so, .dll, .dylib or .pyd) that Python can load and run as machine code, which SafeRun cannot "
+        "check. Make sure you expect it, or install it from a package source you trust instead.",
+    "suspicious-files.extension-mismatch":
+        "This file's content does not match its name: it is a program or an archive with a name like an image, text or document. "
+        "That can hide code, so find out why before you run anything in this project.",
+    "suspicious-files.archive":
+        "SafeRun does not look inside archives, so any code in this one was not checked. If the project needs it, unpack it and "
+        "scan the files; otherwise remove it.",
+    "suspicious-files.pyc-without-source":
+        "This is compiled Python with no matching .py source, so you cannot read what it does and SafeRun cannot check it. "
+        "Remove it, or get the source code and scan that instead.",
+    "suspicious-files.python-autorun":
+        "Python runs files like this by itself at start-up once they are installed (.pth files in site-packages, sitecustomize.py, "
+        "usercustomize.py), without any script importing them. Check what it does before you install or run the project.",
 }
 _TOKEN = ("This file looks like it holds an access token. SafeRun did not read it or copy it into the sandbox. "
           "Keep tokens out of project files and version control, and revoke and replace it if it was ever shared.")

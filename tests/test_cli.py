@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -121,13 +122,60 @@ def test_no_osv_network_notice_because_scans_are_always_offline(monkeypatch, pro
 
 
 @pytest.mark.parametrize("argv", [
-    [], ["scan"], ["bogus"], ["scan", "--nope", "."], ["scan", ".", "--format", "xml"],
+    [], ["bogus"], ["scan", "--nope", "."], ["scan", ".", "--format", "xml"],
     ["scan", ".", "--timeout", "0"], ["scan", ".", "--timeout", "-1"], ["scan", ".", "--timeout", "abc"],
     ["scan", ".", "--timeout", "nan"], ["scan", ".", "--timeout", "inf"], ["scan", ".", "--timeout", "99999"],
 ])
 def test_invalid_usage_exits_64_without_calling_engine(monkeypatch, capsys, argv):
     calls = stub(monkeypatch, PASS_R())
     assert cli.main(argv) == 64 and calls == []
+
+
+def test_scan_without_a_folder_scans_the_current_folder_and_names_it(monkeypatch, proj, capsys):
+    calls = stub(monkeypatch, PASS_R())
+    monkeypatch.chdir(proj)
+    here = str(Path.cwd())
+    assert cli.main(["scan", "--color", "never"]) == 0
+    assert len(calls) == 1 and Path(calls[0][0]).resolve() == proj.resolve()
+    cap = capsys.readouterr()
+    assert f"scanning the current folder: {here}" in cap.err
+    assert cap.out.startswith(f"SafeRun validation of {here}\n")   # the full path, not "."
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif"])
+def test_scan_without_a_folder_keeps_machine_output_clean(monkeypatch, proj, capsys, fmt):
+    stub(monkeypatch, PASS_R())
+    monkeypatch.chdir(proj)
+    assert cli.main(["scan", "--format", fmt]) == 0
+    cap = capsys.readouterr()
+    json.loads(cap.out)   # stdout is only the report; the note goes to stderr
+    assert "scanning the current folder" in cap.err and "scanning the current folder" not in cap.out
+
+
+def test_scan_with_a_folder_is_unchanged(monkeypatch, proj, capsys):
+    calls = stub(monkeypatch, PASS_R())
+    assert cli.main(["scan", str(proj), "--color", "never"]) == 0
+    cap = capsys.readouterr()
+    assert calls[0][0] == Path(str(proj)) and "current folder" not in cap.err
+    assert cap.out.startswith(f"SafeRun validation of {proj}\n")
+
+
+def test_scan_without_a_folder_when_the_current_folder_is_gone(monkeypatch, capsys):
+    calls = stub(monkeypatch, PASS_R())
+
+    def gone():
+        raise FileNotFoundError(2, "No such file or directory")
+    monkeypatch.setattr(cli.Path, "cwd", staticmethod(gone))
+    assert cli.main(["scan"]) == 64 and calls == []
+    cap = capsys.readouterr()
+    assert cap.out == "" and "cannot read the current folder" in cap.err
+
+
+def test_parser_scan_folder_is_optional():
+    assert cli.build_parser().parse_args(["scan"]).path is None
+    a = cli.build_parser().parse_args(["scan", "--format", "json", "--no-secrets-check"])
+    assert a.path is None and a.format == "json" and a.no_secrets_check
+    assert cli.build_parser().parse_args(["scan", "."]).path == "."
 
 
 def test_missing_path_and_file_path(monkeypatch, tmp_path, capsys):
@@ -169,11 +217,11 @@ def test_help_exits_zero_with_examples_and_exit_codes(capsys):
 
 def test_real_engine_all_checks_disabled_is_warning_not_pass(proj, capsys):
     argv = ["scan", str(proj), "--no-python-syntax", "--no-python-analysis", "--no-dependency-scan",
-            "--no-javascript-check", "--no-secrets-check", "--format", "json"]
+            "--no-javascript-check", "--no-secrets-check", "--no-hidden-characters", "--no-suspicious-files", "--format", "json"]
     assert cli.main(argv) == 2
     data = json.loads(capsys.readouterr().out)
     assert data["verdict"] == "WARNING" and data["complete"] is False and data["schema_version"] == 1
-    assert [c["status"] for c in data["checks"][1:]] == ["skipped"] * 4
+    assert [c["status"] for c in data["checks"][1:]] == ["skipped"] * 6
 
 
 def test_real_engine_missing_tools_do_not_crash_or_pass(proj, monkeypatch, capsys):

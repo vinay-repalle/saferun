@@ -47,13 +47,25 @@ describe('Landing page', () => {
     expect(gh.className).not.toContain('btn')
   })
 
-  it('announces the public 0.0.3 release with the real pip command, version and alpha status', () => {
+  it('announces the public 0.0.4 release with the real pip command, version and alpha status', () => {
     const { container } = render(<LandingPage />)
-    expect(container.querySelector('.sh-release').textContent).toMatch(/v0\.0\.3 · alpha · available on PyPI/)
+    expect(container.querySelector('.sh-release').textContent).toMatch(/v0\.0\.4 · alpha · available on PyPI/)
     expect(container.querySelector('.sh-install').textContent).toContain('pip install saferun-cli')
     const qs = container.querySelector('#quick-start').textContent
     for (const k of ['pip install saferun-cli', 'Python 3.12+', 'Docker', 'Alpha release', 'not been independently certified', 'GitHub Releases', 'PyPI package']) expect(qs).toContain(k)
     expect(container.querySelector('#faq').textContent).not.toMatch(/Clone the repository/)
+    expect(container.querySelector('#faq').textContent).toContain('version 0.0.4 is on PyPI')
+  })
+
+  it('lists every check scan runs, and the newer features with their limits', () => {
+    const { container } = render(<LandingPage />)
+    const ticker = container.querySelector('.tick-row').textContent
+    for (const c of ['workspace-sensitive-files', 'python-syntax', 'python-static-analysis', 'dependency-vulnerabilities', 'hardcoded-secrets', 'hidden-characters', 'suspicious-files']) expect(ticker).toContain(c)
+    expect(container.querySelectorAll('.tick-row')[0].querySelectorAll('li')).toHaveLength(7)
+    const feat = container.querySelector('#features').textContent
+    for (const k of ['Hidden characters and disguised files', 'Archives are not opened', 'SARIF', 'saferun run -']) expect(feat).toContain(k)
+    const faq = container.querySelector('#faq').textContent
+    for (const k of ['--install-deps', 'The code inside the packages is not checked', 'has not been tried yet']) expect(faq).toContain(k)
   })
 
   it('scrolls to the section named by the route', () => {

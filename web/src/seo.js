@@ -29,7 +29,7 @@ const SOFTWARE = {
   '@type': 'SoftwareApplication',
   name: 'SafeRun',
   alternateName: 'saferun-cli',
-  description: 'A command-line tool that checks untrusted Python code before you run it: static analysis, hardcoded-secrets and dependency vulnerability scans in an offline container, and a PASS, WARNING or FAIL verdict.',
+  description: 'A command-line tool that checks untrusted Python code before you run it: static analysis, hardcoded-secrets, dependency vulnerability, hidden-character and suspicious-file checks in offline containers, and a PASS, WARNING or FAIL verdict.',
   url: url('home'),
   applicationCategory: 'DeveloperApplication',
   applicationSubCategory: 'Security',
@@ -108,12 +108,12 @@ ${Object.keys(PATHS).map((p) => `  <url><loc>${url(p)}</loc></url>`).join('\n')}
 /** A plain-text summary for AI tools (https://llmstxt.org): what SafeRun is, honestly, and where to read more. */
 export const llmsTxt = () => `# SafeRun
 
-> SafeRun is a command-line tool that checks untrusted Python code (AI-generated or downloaded projects) before you run or trust it. Scanning never executes the code: static analysis (Semgrep with bundled Python rules), a hardcoded-secrets scan (gitleaks) and a dependency vulnerability scan (OSV-Scanner against local data) run inside a locked-down, offline Docker container, and the result is a PASS, WARNING or FAIL verdict.
+> SafeRun is a command-line tool that checks untrusted Python code (AI-generated or downloaded projects) before you run or trust it. Scanning never executes the code: static analysis (Semgrep with bundled Python rules), a hardcoded-secrets scan (gitleaks), a dependency vulnerability scan (OSV-Scanner against local data) and checks for hidden characters and suspicious files run inside locked-down, offline Docker containers, and the result is a PASS, WARNING or FAIL verdict.
 
 - Current release: ${VERSION} (alpha) on PyPI. Install: \`${INSTALL}\`, then \`saferun init\` and \`saferun doctor\`.
 - Needs Python 3.12+ and a local Docker. Ubuntu/Linux is fully tested; native Windows 10/11 and macOS are partly verified (Docker Desktop integration not yet manually verified).
 - Python only: JavaScript and npm files are not checked.
-- \`saferun scan\` only reads files. \`saferun run\` scans a Python script and runs it, inside the sandbox only, if the verdict allows.
+- \`saferun scan\` only reads files (text, JSON or SARIF output). \`saferun run\` scans a Python script (also one piped in with \`saferun run -\`) and runs it, inside the sandbox only, if the verdict allows. \`saferun run --install-deps\` (opt-in, online) adds the script's packages as wheels from PyPI after checking them; the packages' own code is not checked.
 - ${ALPHA_NOTICE}
 - MIT license.
 

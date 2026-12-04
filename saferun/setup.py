@@ -47,7 +47,8 @@ class Component:
 
 
 COMPONENTS: tuple[Component, ...] = (
-    Component("python", "Python sandbox image", "Runs the Python syntax check in a locked-down container.", ("python-syntax",), "about 190 MB"),
+    Component("python", "Python sandbox image", "Runs the Python syntax, hidden-character and suspicious-file checks in a locked-down container.",
+              ("python-syntax", "hidden-characters", "suspicious-files"), "about 190 MB"),
     Component("analyzer", "Analyzer image (Semgrep, OSV-Scanner, gitleaks, rules)", "Runs the static code analysis, the secrets scan, and holds the dependency scanner.",
               ("python-static-analysis", "dependency-vulnerabilities", "hardcoded-secrets"), "about 770 MB, a signed image download (a local build takes a few minutes)"),
     Component("osv-db", "OSV vulnerability database", "Local vulnerability data so dependency scans run offline.", ("dependency-vulnerabilities",),
@@ -56,14 +57,16 @@ COMPONENTS: tuple[Component, ...] = (
 KEYS = tuple(c.key for c in COMPONENTS)
 BY_KEY = {c.key: c for c in COMPONENTS}
 CHECK_NEEDS = {"python-syntax": ("python",), "python-static-analysis": ("analyzer",),
-               "dependency-vulnerabilities": ("analyzer", "osv-db"), "hardcoded-secrets": ("analyzer",)}
+               "dependency-vulnerabilities": ("analyzer", "osv-db"), "hardcoded-secrets": ("analyzer",),
+               "hidden-characters": ("python",), "suspicious-files": ("python",)}
 IMAGE_FOR = {"python": im.PYTHON_IMAGE}
 HOSTS = {"image": ("registry-1.docker.io",), "build": ("pypi.org", "github.com"), "osv": ("osv-vulnerabilities.storage.googleapis.com",),
          # a published analyzer: the registry, plus the Sigstore trust root and transparency log that `cosign verify` contacts
          "release": ("ghcr.io", "tuf-repo-cdn.sigstore.dev", "rekor.sigstore.dev")}
 HOSTS_COSIGN = ("github.com",)   # the pinned cosign download (only when no cosign is installed yet)
 
-INTRO = ("SafeRun checks a project WITHOUT running it: Python syntax, static analysis (Semgrep), hardcoded secrets (gitleaks) and known-vulnerable dependencies (OSV).\n"
+INTRO = ("SafeRun checks a project WITHOUT running it: Python syntax, static analysis (Semgrep), hardcoded secrets (gitleaks), known-vulnerable dependencies (OSV),\n"
+         "hidden characters and suspicious files. "
          "Every check runs in a locked-down container and scans work offline; setup fetches what each check needs, once.")
 
 def banner_lines(th: "ui.Theme") -> list[str]:
