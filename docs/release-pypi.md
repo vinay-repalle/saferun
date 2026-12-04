@@ -1,6 +1,6 @@
 # Releasing `saferun-cli` to PyPI (maintainer procedure)
 
-**Status:** `0.0.3` is published on production PyPI (<https://pypi.org/project/saferun-cli/0.0.3/>, wheel and sdist) with GitHub Release `v0.0.3`. It was first verified from TestPyPI in a fresh virtual environment, and the PyPI wheel hash matches the tested file. Earlier versions (0.0.1, 0.0.2) cannot be re-uploaded. Every upload below is a deliberate, manual step by the maintainer; the next release needs a new version number. CI never publishes (`tests/test_ci_workflow.py` enforces it), and the analyzer image has its own release path ([release-images.md](release-images.md)).
+**Status:** `0.0.4` is published on production PyPI (<https://pypi.org/project/saferun-cli/0.0.4/>, wheel and sdist) with GitHub Release `v0.0.4` (notes: [release-notes-0.0.4.md](release-notes-0.0.4.md)), released 2026-12-04. Built once from `main` at `b3b1aef` (clean tree) after CI and the `clean-machine` workflow passed; SHA-256 wheel `c644edc709d02d4164ef7d0dd471ae3743bee6410aca4964ec3dd837684418b1`, sdist `5fe1487769d2d80a8de28a4aa75db43600a8f0afc0a8a0e8e1c96b4f0d2067e2`. Verified from TestPyPI in a fresh virtual environment with a separate data folder on Ubuntu (`--version` 0.0.4, `init --all`, `doctor` 10 PASS, `scan` without a folder PASS with 7 checks, `run -` ran the script), then the same files were uploaded to PyPI without a rebuild. Analyzer unchanged (`analyzer-v1.2.0`). Earlier versions (0.0.1-0.0.3) cannot be re-uploaded. Every upload below is a deliberate, manual step by the maintainer; the next release needs a new version number. CI never publishes (`tests/test_ci_workflow.py` enforces it), and the analyzer image has its own release path ([release-images.md](release-images.md)).
 
 The name `saferun-cli` is ours on PyPI; `saferun` belongs to an unrelated project and must not be used.
 
@@ -34,9 +34,9 @@ python -m twine upload --repository testpypi dist/*
 ## 3. Install from TestPyPI in a clean environment and test
 `saferun-cli` has no Python dependencies, so one index is enough (this also avoids pulling look-alike packages from TestPyPI):
 ```bash
-python3 -m venv /tmp/tp && /tmp/tp/bin/pip install --index-url https://test.pypi.org/simple/ saferun-cli==<version>
+python3 -m venv /tmp/tp && /tmp/tp/bin/pip install --index-url https://test.pypi.org/simple/ saferun-cli==<version>   # no ensurepip (Ubuntu without python3.12-venv)? use: virtualenv -p python3 /tmp/tp
 cd /tmp && /tmp/tp/bin/saferun --version
-/tmp/tp/bin/python -c "import saferun, sys; print(saferun.__file__)"          # must be in site-packages
+/tmp/tp/bin/python -c "import saferun, sys; print(saferun.__file__)"          # must be in site-packages (run it outside the checkout, or it finds the source folder)
 XDG_DATA_HOME=/tmp/tp-data /tmp/tp/bin/saferun doctor                          # empty data dir: expect FAIL lines with fixes
 XDG_DATA_HOME=/tmp/tp-data /tmp/tp/bin/saferun init --only analyzer --yes      # fetches a verified cosign, verifies the signature, pulls by digest
 XDG_DATA_HOME=/tmp/tp-data /tmp/tp/bin/saferun init --only osv-db --yes        # ~36 MB
