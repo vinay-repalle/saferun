@@ -27,7 +27,7 @@ Status words: planned / in progress / done (local) / committed. Update this file
 | 17 | Clean-machine end-to-end test of the user install path | committed (`e282b22`); first `clean-machine` workflow run pending (owner) |
 | 18 | `scan --format sarif` and `saferun run -` (script from standard input) | committed (`4b3483f`); one SARIF upload to GitHub pending |
 | 19 | `saferun run --install-deps`: the script's packages, wheels only, checked, read-only in the sandbox | committed (`398df67`) |
-| 20 | `saferun scan` without a folder scans the current folder; two Windows-only test fixes | done (local) 2026-12-04, awaiting owner commit |
+| 20 | `saferun scan` without a folder scans the current folder; two Windows-only test fixes | committed (`1f3e721`) |
 
 All stages 7-19 are committed (7-14 up to the 0.0.3 PyPI release; 15-19 after it, not yet released). The git log is authoritative.
 
@@ -110,9 +110,11 @@ Full suite (latest, Stage 20, 2026-12-04): `SAFERUN_REQUIRE_DOCKER=1 .venv/bin/p
 - **Benchmark misses:** exfiltration, destructive and weak-practice samples need a new held-out set and owner approval before any new rules.
 - **Stage 12 follow-ups:** group dependency findings by package; drop git commit hashes from "fixed in".
 - **Release practice:** 0.0.3 was built from a tree with no outstanding changes. The docs/cli.md and website mentions are already updated.
-- **Website text for Stage 15** (`saferun cleanup`, outdated analyzer, OSV warning and scheduled refresh) is not added yet (website text changes are deferred).
-- **Website text for Stage 16** (`hidden-characters`, `suspicious-files`, the two new flags) is not added yet (website text changes are deferred).
 - **Possible later additions to `hidden-characters`** (not in Stage 16, each needs approval): LRM/RLM/ALM marks, variation selectors (also used to hide data), names with mixed scripts, raising look-alikes of `os`/`subprocess`/`system` to HIGH, exempting flag-emoji tag sequences.
+
+## Release 0.0.4 (prepared locally 2026-12-04, owner approved; awaiting owner commit, merge and release)
+Contains stages 15-20; analyzer unchanged (`analyzer-v1.2.0`, no image pin or rules change since 0.0.3). Prepared: `__version__` 0.0.4; release notes `docs/release-notes-0.0.4.md` (also the GitHub Release text); README, PROJECT.md and docs/install-and-test.md say 0.0.4; website text for stages 15-20 (`web/`: version, 7 checks in the ticker, a hidden-characters/suspicious-files feature, FAQ on `--install-deps` and SARIF, guide commands for `scan` without a folder, SARIF, `run -`, `--install-deps`, `cleanup`, `osv-db update --if-stale`, the outdated analyzer state; removed the stale "installing dependencies are planned" and "the only command that uses the network"). Web tests 83 passed (2 new), `npm run build` OK.
+**Owner order:** merge to main → `clean-machine` workflow on main → build, TestPyPI, PyPI (docs/release-pypi.md) → GitHub Release `v0.0.4` with the notes and the `sha256sum dist/*` hashes → then redeploy the website (it says 0.0.4 is on PyPI, so not before). After publishing: update the *Status* line of docs/release-pypi.md with what was verified.
 
 ## Done since the last list
 - Benchmark README graph (`docs/img/benchmark-set2-held-out.svg`) and the website benchmarks page (`web/src/pages/BenchmarksPage`): committed in `07bcab4` (the line under *Next* saying they were pending was out of date).

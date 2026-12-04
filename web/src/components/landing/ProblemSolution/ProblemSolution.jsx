@@ -6,11 +6,13 @@ const WITHOUT = [
   'Credential-like files travel with the folder.',
   'Dependencies may carry known vulnerabilities nobody looked up.',
   'A syntax error is found only when it crashes.',
+  'Invisible characters can make code do something other than what it shows.',
 ]
 const WITH = [
   'Static verification only: syntax checks and analyzers read the files, they do not run your program.',
   'Credential-like files are withheld from the analysis and the sandbox.',
   'Lockfile dependencies are matched against a local vulnerability database.',
+  'Hidden characters, look-alike names and disguised programs are flagged.',
   'One normalized report and a verdict, with an exit code for scripts.',
 ]
 

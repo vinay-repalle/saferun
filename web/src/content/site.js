@@ -2,7 +2,7 @@
 
 export const GITHUB = 'https://github.com/vinay-repalle/saferun'
 export const DOCS = GITHUB + '/blob/main/docs/'
-export const VERSION = '0.0.3'
+export const VERSION = '0.0.4'
 export const PYPI = 'https://pypi.org/project/saferun-cli/'
 export const PYPI_VERSION = PYPI + VERSION + '/'
 export const RELEASES = GITHUB + '/releases'
@@ -28,7 +28,7 @@ export const PLATFORMS = [
 export const STEPS = [
   ['Set up', 'Run saferun init once. It checks Docker and installs only what is missing, verifying each part.', 'saferun init'],
   ['Diagnose', 'A read-only check that reports PASS, WARNING or FAIL per part, with the fix for each problem.', 'saferun doctor'],
-  ['Scan or run', 'Scan a project folder, or scan a Python script and run it only inside the sandbox if the scan allows it.', 'saferun scan ./my-project'],
+  ['Scan or run', 'Scan a project folder (saferun scan alone scans the folder you are in), or scan a Python script and run it only inside the sandbox if the scan allows it.', 'saferun scan ./my-project'],
 ]
 
 export const REQUIREMENTS = [
@@ -36,7 +36,7 @@ export const REQUIREMENTS = [
   ['Python', '3.12 or newer, with venv and pip.'],
   ['Docker', 'A local Docker Engine that your user can reach, with memory, swap, pids and CPU limits and seccomp enabled. Remote Docker endpoints are refused. On Windows and macOS use Docker Desktop in Linux containers mode: that integration has not yet been manually verified.'],
   ['Cosign', 'Nothing to install. If you have no cosign, saferun init fetches a pinned release from github.com into its own data directory and keeps it only if its SHA-256 matches the value written in SafeRun\'s source. It then verifies the signed analyzer image before anything is pulled. With --build-local no cosign is needed.'],
-  ['Internet', 'Only for setup (Docker Hub, the signed analyzer from ghcr.io with its Sigstore check, github.com to fetch cosign if you have none, and the OSV data; a local analyzer build uses PyPI and GitHub instead). Scans never use the network.'],
+  ['Internet', 'Only for setup (Docker Hub, the signed analyzer from ghcr.io with its Sigstore check, github.com to fetch cosign if you have none, and the OSV data; a local analyzer build uses PyPI and GitHub instead), and for two opt-in commands: saferun run --install-deps fetches packages from PyPI and saferun check-names --online looks names up on pypi.org. Scans never use the network.'],
   ['Disk space', 'About 1.5 GB for images and vulnerability data.'],
 ]
 export const requirement = (name) => REQUIREMENTS.find(([n]) => n === name)[1]

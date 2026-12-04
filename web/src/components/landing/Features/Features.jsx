@@ -7,9 +7,10 @@ const FEATURES = [
   ['Static analysis', 'Semgrep with SafeRun’s bundled Python rules, including rules for credential-file reads, persistence setup and hidden function lookups.'],
   ['Hardcoded secrets', 'gitleaks inside the offline analyzer container. Secret values are never printed or logged: only the rule, file and line.'],
   ['Dependency scanning', 'OSV-Scanner against local data. Each finding says whether the nearest fix is a patch, minor or major upgrade, and you can record an accepted risk with a reason and expiry date.'],
+  ['Hidden characters and disguised files', 'Flags invisible and direction-changing characters that make code read differently than it runs (“Trojan Source”), names written with look-alike letters that Python reads as another name (such as eval), programs disguised as images or text, native libraries, archives and auto-run .pth files. Archives are not opened.'],
   ['Plain-English findings', 'Each finding in the report has an “In plain words” line: what it is, why it matters and how to fix it.'],
   ['Package-name check', 'saferun check-names flags dependency names that resemble popular PyPI packages (reqeusts for requests). It is a separate command; scan is unchanged.'],
-  ['CLI first', 'saferun scan only reads files; saferun run scans a script and runs it in the sandbox only if the verdict allows. Text or JSON output, exit codes 0 PASS, 1 FAIL, 2 WARNING.'],
+  ['CLI first', 'saferun scan only reads files; saferun run scans a script (also one piped in with curl … | saferun run -) and runs it in the sandbox only if the verdict allows. Text, JSON or SARIF output, exit codes 0 PASS, 1 FAIL, 2 WARNING.'],
 ]
 
 export function Features() {
